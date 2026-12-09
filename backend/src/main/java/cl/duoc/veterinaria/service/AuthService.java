@@ -32,6 +32,9 @@ public class AuthService {
     /** Todo usuario que se registra desde la web queda como CLIENTE. */
     @Transactional
     public AuthResponse register(RegisterRequest req) {
+        if (req.password().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw ApiException.badRequest("La contraseña no puede superar 72 bytes UTF-8.");
+        }
         String email = req.email().trim().toLowerCase();
         if (users.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflict("Este correo ya está registrado.");

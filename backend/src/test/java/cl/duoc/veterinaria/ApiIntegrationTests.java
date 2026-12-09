@@ -200,4 +200,54 @@ class ApiIntegrationTests {
         // Un pedido cancelado ya no cambia de estado
         assertEquals(409, call("PATCH", "/api/orders/" + id.group(1) + "/status", "{\"status\":\"DESPACHADO\"}", admin).statusCode());
     }
+
+    @Test
+    void fotoDelProductoSeGuardaSeConsultaYSePuedeQuitar() throws Exception {
+        String admin = login("admin@sanmarcos.cl", "Admin123!");
+        String body = """
+                {"name":"Producto con foto","category":"Salud","price":3500,"stock":4,
+                 "description":"Prueba de persistencia de imagen","imageUrl":"https://example.com/foto.jpg"}
+                """;
+        HttpResponse<String> created = call("POST", "/api/products", body, admin);
+        assertEquals(201, created.statusCode(), created.body());
+        Matcher id = Pattern.compile("\"id\"\\s*:\\s*(\\d+)").matcher(created.body());
+        assertTrue(id.find());
+        String path = "/api/products/" + id.group(1);
+        assertTrue(call("GET", path, null, null).body().contains("https://example.com/foto.jpg"));
+        String gallery = body.replace("https://example.com/foto.jpg", "/img/productos/shampoo.webp");
+        assertEquals(200, call("PUT", path, gallery, admin).statusCode());
+        assertTrue(call("GET", path, null, null).body().contains("/img/productos/shampoo.webp"));
+        String cleared = body.replace("\"https://example.com/foto.jpg\"", "null");
+        assertEquals(200, call("PUT", path, cleared, admin).statusCode());
+        assertTrue(call("GET", path, null, null).body().contains("\"imageUrl\":null"));
+        assertEquals(204, call("DELETE", path, null, admin).statusCode());
+    }
+
+    @Test
+    void productoInvalidoDevuelve400SinGuardar() throws Exception {
+        String admin = login("admin@sanmarcos.cl", "Admin123!");
+        String body = """
+                {"name":"Producto inválido","category":"Salud","price":3500,"stock":4,
+                 "description":"Validación","imageUrl":"javascript:alert(1)"}
+                """;
+        assertEquals(400, call("POST", "/api/products", body, admin).statusCode());
+        assertEquals(400, call("POST", "/api/products", body.replace("3500", "-1").replace("javascript:alert(1)", "https://example.com/f.jpg"), admin).statusCode());
+    }
+
+    @Test
+    void registroRechazaContrasenaQueSuperaLimiteUtf8DeBcrypt() throws Exception {
+        String body = "{\"name\":\"Prueba UTF8\",\"email\":\"utf8@test.cl\",\"password\":\"" + "á".repeat(40) + "\"}";
+        HttpResponse<String> res = call("POST", "/api/auth/register", body, null);
+        assertEquals(400, res.statusCode(), res.body());
+        assertTrue(res.body().contains("72 bytes"));
+    }
+
+    @Test
+    void swaggerExponeLosEndpointsYLaSeguridadBearer() throws Exception {
+        HttpResponse<String> res = call("GET", "/v3/api-docs", null, null);
+        assertEquals(200, res.statusCode(), res.body());
+        assertTrue(res.body().contains("/api/products"));
+        assertTrue(res.body().contains("/api/orders"));
+        assertTrue(res.body().contains("bearer"));
+    }
 }
